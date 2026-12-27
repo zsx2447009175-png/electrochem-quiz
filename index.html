@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>电化学通关实验室 · 进阶闯关做题</title>
+  <title>电化学做题闯关</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -11,27 +11,25 @@
     <div class="topbar-inner">
       <button type="button" class="brand" id="brandHomeBtn" aria-label="返回首页">
         <span class="brand-mark" aria-hidden="true">e⁻</span>
-        <span class="brand-text">电化学通关实验室</span>
+        <span class="brand-text">电化学闯关</span>
       </button>
 
       <nav class="nav-tabs" role="tablist" aria-label="主导航">
-        <button type="button" class="nav-tab is-active" data-view="home" role="tab" aria-selected="true">闯关答题</button>
+        <button type="button" class="nav-tab is-active" data-view="home" role="tab" aria-selected="true">闯关</button>
         <button type="button" class="nav-tab" data-view="mistakes" role="tab" aria-selected="false">
           错题本 <span class="tab-count" id="mistakeCountNav">0</span>
         </button>
       </nav>
 
-      <div class="topbar-stats" aria-label="学习进度">
-        <span class="stat-item"><strong id="navMastered">0</strong>/<span id="navTotalQ">0</span> 题</span>
+      <div class="topbar-stats" aria-label="进度">
+        <span class="stat-item"><strong id="navDone">0</strong>/<span id="navTotalQ">50</span></span>
         <span class="stat-divider" aria-hidden="true">·</span>
         <span class="stat-item">正确率 <strong id="navAccuracy">--</strong></span>
       </div>
     </div>
   </header>
 
-  <main class="app-main" id="appMain">
-    <!-- Dynamic views rendered by app.js -->
-  </main>
+  <main class="app-main" id="appMain"></main>
 
   <script src="data.js" defer></script>
   <script src="app.js" defer></script>

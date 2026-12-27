@@ -1,15 +1,14 @@
 (function () {
   const DATA = window.ELECTROCHEM_DATA;
-  const STORAGE_KEY = "electrochem_quest_v2";
+  const STORAGE_KEY = "electrochem_quest_v3";
 
   const SYMBOLS = ["⁺", "⁻", "₂", "₃", "₄", "ₓ", "⇌", "→", "φ", "η", "Δ", "~"];
 
   const defaultState = () => ({
-    view: "home", // 'home' | 'stage' | 'mistakes'
-    mistakeFilter: "all",
-    isMasked: false,
-    currentStageId: 1,
-    completedStages: {}, // { [stageId]: { bestScore, total, stars } }
+    view: "home", // 'home' | 'quiz' | 'mistakes'
+    mistakeFilter: "all", // 'all' | 'fill' | 'choice'
+    savedIndex: 0,
+    streak: 0,
     questionStats: {}, // { [qId]: { attempts, correct } }
     mistakes: {}, // { [qId]: { id, userAnswer, wrongCount, updatedAt } }
     session: null
@@ -36,9 +35,8 @@
     try {
       const toSave = {
         mistakeFilter: state.mistakeFilter,
-        isMasked: state.isMasked,
-        currentStageId: state.currentStageId,
-        completedStages: state.completedStages,
+        savedIndex: state.savedIndex,
+        streak: state.streak,
         questionStats: state.questionStats,
         mistakes: state.mistakes
       };
@@ -48,16 +46,8 @@
     }
   }
 
-  function getStageQuestions(stageId) {
-    return DATA.questions.filter((q) => q.stageId === stageId);
-  }
-
   function getQuestionById(qId) {
     return DATA.questions.find((q) => q.id === qId);
-  }
-
-  function getStageById(stageId) {
-    return DATA.stages.find((s) => s.id === stageId);
   }
 
   function normalizeText(str) {
@@ -86,16 +76,7 @@
     return blank.accept.some((acc) => normalizeText(acc) === normUser);
   }
 
-  function calcStars(correctCount, totalCount) {
-    if (totalCount === 0) return 0;
-    const rate = correctCount / totalCount;
-    if (rate >= 1) return 3;
-    if (rate >= 0.85) return 2;
-    if (rate >= 0.7) return 1;
-    return 0;
-  }
-
-  function getMasteredCount() {
+  function getDoneCount() {
     let count = 0;
     for (const q of DATA.questions) {
       const stat = state.questionStats[q.id];
@@ -117,10 +98,10 @@
 
   function updateHeader() {
     const totalQ = DATA.questions.length;
-    const mastered = getMasteredCount();
+    const done = getDoneCount();
     const mistakeCount = Object.keys(state.mistakes).length;
 
-    document.getElementById("navMastered").textContent = String(mastered);
+    document.getElementById("navDone").textContent = String(done);
     document.getElementById("navTotalQ").textContent = String(totalQ);
     document.getElementById("navAccuracy").textContent = getAccuracyText();
 
@@ -131,8 +112,8 @@
     document.querySelectorAll(".nav-tab").forEach((btn) => {
       const view = btn.dataset.view;
       const isActive =
-        (view === "home" && (state.view === "home" || (state.view === "stage" && state.session && state.session.mode === "stage"))) ||
-        (view === "mistakes" && (state.view === "mistakes" || (state.view === "stage" && state.session && state.session.mode === "mistakes")));
+        (view === "home" && (state.view === "home" || (state.view === "quiz" && state.session && state.session.mode === "main"))) ||
+        (view === "mistakes" && (state.view === "mistakes" || (state.view === "quiz" && state.session && state.session.mode === "mistakes")));
       btn.classList.toggle("is-active", isActive);
       btn.setAttribute("aria-selected", isActive ? "true" : "false");
     });
@@ -146,51 +127,39 @@
       .replace(/"/g, "&quot;");
   }
 
-  function renderStars(count) {
-    let html = '<span class="stage-stars" aria-label="星级评价">';
-    for (let i = 1; i <= 3; i++) {
-      html += `<span class="${i <= count ? "star-on" : "star-off"}">${i <= count ? "★" : "☆"}</span>`;
-    }
-    html += "</span>";
-    return html;
-  }
-
-  function enterChallenge(stageId) {
-    const targetId = stageId || state.currentStageId || 1;
-    const questions = getStageQuestions(targetId);
-    state.view = "stage";
+  function startMainQuiz(startIdx) {
+    const idx = typeof startIdx === "number" ? startIdx : Math.min(state.savedIndex || 0, DATA.questions.length - 1);
+    state.view = "quiz";
     state.session = {
-      mode: "stage",
-      stageId: targetId,
-      phase: "study", // Always warm up knowledge before quiz
-      questions,
-      index: 0,
+      mode: "main",
+      questions: DATA.questions,
+      index: idx,
       selectedChoice: null,
       blankValues: [],
       submitted: false,
       lastCorrect: false,
-      correctCount: 0
+      correctCount: 0,
+      finished: false
     };
     initCurrentQuestionInputs();
     render();
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  function startMistakesQuiz(filterStage) {
-    const list = getFilteredMistakeQuestions(filterStage);
+  function startMistakesQuiz(filterType) {
+    const list = getFilteredMistakeQuestions(filterType);
     if (list.length === 0) return;
-    state.view = "stage";
+    state.view = "quiz";
     state.session = {
       mode: "mistakes",
-      stageId: null,
-      phase: "quiz",
       questions: list,
       index: 0,
       selectedChoice: null,
       blankValues: [],
       submitted: false,
       lastCorrect: false,
-      correctCount: 0
+      correctCount: 0,
+      finished: false
     };
     initCurrentQuestionInputs();
     render();
@@ -199,7 +168,7 @@
 
   function initCurrentQuestionInputs() {
     const sess = state.session;
-    if (!sess || sess.phase !== "quiz") return;
+    if (!sess || sess.finished) return;
     const q = sess.questions[sess.index];
     if (!q) return;
     sess.selectedChoice = null;
@@ -209,12 +178,11 @@
     activeBlankInput = null;
   }
 
-  function getFilteredMistakeQuestions(filterStage) {
+  function getFilteredMistakeQuestions(filterType) {
     const ids = Object.keys(state.mistakes);
     const qs = ids.map(getQuestionById).filter(Boolean);
-    if (!filterStage || filterStage === "all") return qs;
-    const sId = Number(filterStage);
-    return qs.filter((q) => q.stageId === sId);
+    if (!filterType || filterType === "all") return qs;
+    return qs.filter((q) => q.type === filterType);
   }
 
   function render() {
@@ -222,81 +190,44 @@
     const main = document.getElementById("appMain");
     if (state.view === "home") {
       renderHomeView(main);
-    } else if (state.view === "stage") {
-      renderStageView(main);
+    } else if (state.view === "quiz") {
+      renderQuizView(main);
     } else if (state.view === "mistakes") {
       renderMistakesView(main);
     }
   }
 
-  /* ==================== UNIFIED SINGLE-ENTRY HOME VIEW ==================== */
+  /* ==================== HOME VIEW ==================== */
   function renderHomeView(container) {
     const totalQ = DATA.questions.length;
-    const mastered = getMasteredCount();
-    const pct = totalQ ? Math.round((mastered / totalQ) * 100) : 0;
-    const allCleared = Object.keys(state.completedStages).length >= DATA.stages.length;
-    const curStage = getStageById(state.currentStageId) || DATA.stages[0];
-    const curQs = getStageQuestions(curStage.id);
-    const fillCount = curQs.filter((q) => q.type === "fill").length;
-    const choiceCount = curQs.filter((q) => q.type === "choice").length;
-    const examCount = curQs.filter((q) => q.level === "模拟考题").length;
+    const done = getDoneCount();
+    const pct = totalQ ? Math.round((done / totalQ) * 100) : 0;
+    const curPos = Math.min(state.savedIndex || 0, totalQ - 1);
+    const hasProgress = state.savedIndex > 0 && state.savedIndex < totalQ;
 
-    const milestonesHtml = DATA.stages
-      .map((s) => {
-        const done = Boolean(state.completedStages[s.id]);
-        const isCurrent = s.id === curStage.id && !done;
-        const cls = done ? "is-done" : isCurrent ? "is-current" : "";
-        return `
-          <div class="milestone-step ${cls}">
-            <div class="milestone-bar"></div>
-            <div class="milestone-code">${s.code}${done ? " · 已通关" : isCurrent ? " · 当前" : ""}</div>
-            <div class="milestone-name">${escapeHtml(s.title)}</div>
-          </div>
-        `;
-      })
-      .join("");
-
-    const ctaText = allCleared
-      ? "重新从第一关开始闯关 →"
-      : state.currentStageId === 1 && Object.keys(state.questionStats).length === 0
-      ? "开始闯关（先看考点再做题）→"
-      : `继续闯关：进入${curStage.code} →`;
-
-    const hasProgress = Object.keys(state.completedStages).length > 0 || Object.keys(state.questionStats).length > 0;
+    const ctaText = hasProgress ? `继续闯关（第 ${curPos + 1} / ${totalQ} 题）→` : "开始闯关 →";
 
     container.innerHTML = `
       <div class="entry-shell">
         <section class="entry-card">
-          <h1 class="entry-title">电化学进阶答题闯关</h1>
-          <p class="entry-desc">
-            共 4 关 ${totalQ} 题，从核心基础逐步进阶到综合模拟考题。每次进入关卡都会先带你熟悉本关知识点，再开始做题；每题提交后立即显示答案和详细解析。
-          </p>
+          <h1 class="entry-title">电化学做题闯关</h1>
+          <p class="entry-desc">共 ${totalQ} 题（填空 + 选择），由基础逐步进阶到模拟考题。</p>
 
-          <div class="milestone-track" aria-label="闯关路线">
-            ${milestonesHtml}
-          </div>
-
-          <div class="current-stage-info">
-            <div class="current-stage-title">
-              ${allCleared ? "已打通全部 4 关" : `下一站：${curStage.code} · ${escapeHtml(curStage.title)}`}
+          <div class="entry-progress">
+            <div class="entry-progress-meta">
+              <span>闯关进度</span>
+              <span>已掌握 ${done} / ${totalQ} 题（${pct}%）</span>
             </div>
-            <div class="current-stage-meta">
-              ${
-                allCleared
-                  ? `累计掌握 ${mastered} / ${totalQ} 题（${pct}%），可点击下方重新挑战或前往错题本巩固`
-                  : `本关共 ${curQs.length} 题（填空 ${fillCount} 题 / 选择 ${choiceCount} 题，含模拟考题 ${examCount} 道）· 总体已掌握 ${mastered} / ${totalQ} 题`
-              }
-            </div>
-            <div class="progress-track" style="margin-top: 0.45rem;">
+            <div class="progress-track">
               <div class="progress-fill" style="width: ${pct}%"></div>
             </div>
           </div>
 
           <div class="entry-cta-row">
-            <button type="button" class="btn btn-primary entry-cta-main" id="singleEntryBtn">${ctaText}</button>
+            <button type="button" class="btn btn-primary entry-cta-main" id="startChallengeBtn">${ctaText}</button>
             ${
-              hasProgress && !allCleared && state.currentStageId > 1
-                ? `<button type="button" class="btn btn-ghost btn-sm" id="restartFromOneBtn">从第 1 关重新开始</button>`
+              hasProgress
+                ? `<button type="button" class="btn btn-ghost btn-sm" id="restartChallengeBtn">从第 1 题重来</button>`
                 : ""
             }
           </div>
@@ -304,26 +235,22 @@
       </div>
     `;
 
-    document.getElementById("singleEntryBtn").addEventListener("click", () => {
-      if (allCleared) {
-        state.currentStageId = 1;
-        saveState();
-        enterChallenge(1);
-      } else {
-        enterChallenge(curStage.id);
-      }
+    document.getElementById("startChallengeBtn").addEventListener("click", () => {
+      startMainQuiz(hasProgress ? curPos : 0);
     });
 
-    const restartBtn = document.getElementById("restartFromOneBtn");
+    const restartBtn = document.getElementById("restartChallengeBtn");
     if (restartBtn) {
       restartBtn.addEventListener("click", () => {
-        enterChallenge(1);
+        state.savedIndex = 0;
+        saveState();
+        startMainQuiz(0);
       });
     }
   }
 
-  /* ==================== STAGE VIEW (STUDY -> QUIZ -> SUMMARY) ==================== */
-  function renderStageView(container) {
+  /* ==================== QUIZ VIEW ==================== */
+  function renderQuizView(container) {
     const sess = state.session;
     if (!sess) {
       state.view = "home";
@@ -331,165 +258,16 @@
       return;
     }
 
-    if (sess.mode === "mistakes") {
-      if (sess.phase === "summary") {
-        renderSummaryPhase(container);
-      } else {
-        renderQuizPhase(container);
-      }
+    if (sess.finished) {
+      renderSummaryView(container);
       return;
     }
 
-    const stage = getStageById(sess.stageId);
-    const barHtml = `
-      <div class="stage-bar">
-        <button type="button" class="btn btn-secondary btn-sm" id="backHomeBtn">← 返回首页</button>
-        <span class="stage-step-label">${stage.code} · ${escapeHtml(stage.title)}</span>
-        ${
-          sess.phase === "quiz"
-            ? `<button type="button" class="btn btn-ghost btn-sm" id="reviewStudyBtn">查看本关考点</button>`
-            : `<span></span>`
-        }
-      </div>
-    `;
-
-    if (sess.phase === "study") {
-      container.innerHTML = barHtml + buildStudyHtml(stage);
-      bindStudyEvents(container);
-    } else if (sess.phase === "quiz") {
-      container.innerHTML = barHtml;
-      const quizWrap = document.createElement("div");
-      container.appendChild(quizWrap);
-      renderQuizPhase(quizWrap, true);
-    } else {
-      container.innerHTML = barHtml;
-      const sumWrap = document.createElement("div");
-      container.appendChild(sumWrap);
-      renderSummaryPhase(sumWrap, true);
-    }
-
-    document.getElementById("backHomeBtn").addEventListener("click", () => {
-      state.view = "home";
-      state.session = null;
-      render();
-    });
-
-    const reviewBtn = document.getElementById("reviewStudyBtn");
-    if (reviewBtn) {
-      reviewBtn.addEventListener("click", () => {
-        sess.phase = "study";
-        render();
-        window.scrollTo({ top: 0, behavior: "smooth" });
-      });
-    }
-  }
-
-  function buildStudyHtml(stage) {
-    const cardsHtml = stage.studyCards
-      .map(
-        (card) => `
-        <article class="k-card">
-          <h2 class="k-card-title">${escapeHtml(card.title)}</h2>
-          <ul class="k-points">
-            ${card.points.map((p) => `<li>${p}</li>`).join("")}
-          </ul>
-          ${card.table || ""}
-          ${card.diagram || ""}
-        </article>
-      `
-      )
-      .join("");
-
-    return `
-      <section class="section-head">
-        <div>
-          <h1 class="section-title">先熟悉本关核心考点</h1>
-          <p class="section-desc">${escapeHtml(stage.subtitle)}。浏览完以下重点与图解后，即可开始做题。</p>
-        </div>
-      </section>
-
-      <div class="study-intro">
-        <p>小技巧：打开右侧开关可遮挡关键词自测，点击任意词块即可单独查看。</p>
-        <label class="switch-control">
-          <input type="checkbox" id="studyMaskSwitch" ${state.isMasked ? "checked" : ""} />
-          <span class="switch-track"></span>
-          <span>遮罩关键词自测</span>
-        </label>
-      </div>
-
-      <div class="knowledge-list ${state.isMasked ? "is-masked" : ""}" id="studyList">
-        ${cardsHtml}
-      </div>
-
-      <div class="study-footer">
-        <button type="button" class="btn btn-primary" id="startQuizFromStudyBtn">我已熟悉考点，开始做题 →</button>
-      </div>
-    `;
-  }
-
-  function applyClozeText(root, masked) {
-    root.querySelectorAll(".cloze").forEach((el) => {
-      if (!el.dataset.word) {
-        el.dataset.word = el.textContent;
-      }
-      if (masked && !el.classList.contains("is-revealed")) {
-        el.textContent = "点此查看";
-      } else {
-        el.textContent = el.dataset.word;
-      }
-    });
-  }
-
-  function bindStudyEvents(container) {
-    const listEl = container.querySelector("#studyList");
-    applyClozeText(listEl, state.isMasked);
-
-    listEl.addEventListener("click", (e) => {
-      const target = e.target.closest(".cloze");
-      if (!target || !state.isMasked) return;
-      target.classList.toggle("is-revealed");
-      target.textContent = target.classList.contains("is-revealed") ? target.dataset.word : "点此查看";
-    });
-
-    container.querySelector("#studyMaskSwitch").addEventListener("change", (e) => {
-      state.isMasked = e.target.checked;
-      saveState();
-      listEl.classList.toggle("is-masked", state.isMasked);
-      if (!state.isMasked) {
-        listEl.querySelectorAll(".cloze").forEach((el) => el.classList.remove("is-revealed"));
-      }
-      applyClozeText(listEl, state.isMasked);
-    });
-
-    container.querySelector("#startQuizFromStudyBtn").addEventListener("click", () => {
-      state.session.phase = "quiz";
-      if (state.session.index === 0 && !state.session.submitted) {
-        initCurrentQuestionInputs();
-      }
-      render();
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    });
-  }
-
-  /* ==================== QUIZ PHASE ==================== */
-  function renderQuizPhase(container, embedded) {
-    const sess = state.session;
     const q = sess.questions[sess.index];
     const total = sess.questions.length;
     const pct = Math.round(((sess.index + (sess.submitted ? 1 : 0)) / total) * 100);
     const isMistakeMode = sess.mode === "mistakes";
     const inMistakes = Boolean(state.mistakes[q.id]);
-
-    let headerHtml = "";
-    if (!embedded) {
-      headerHtml = `
-        <div class="stage-bar">
-          <button type="button" class="btn btn-secondary btn-sm" id="backToMistakesBtn">← 返回错题本</button>
-          <span class="stage-step-label">错题专项重练</span>
-          <span></span>
-        </div>
-      `;
-    }
 
     let bodyHtml = "";
     if (q.type === "fill") {
@@ -574,16 +352,20 @@
 
     const actionHtml = sess.submitted
       ? `<button type="button" class="btn btn-primary" id="nextQuestionBtn">${
-          sess.index === total - 1 ? (isMistakeMode ? "完成重练 →" : "查看本关成绩 →") : "下一题 →"
+          sess.index === total - 1 ? "完成闯关 →" : "下一题 →"
         }</button>`
       : `<button type="button" class="btn btn-primary" id="submitAnswerBtn" ${canSubmit ? "" : "disabled"}>提交答案</button>`;
 
     container.innerHTML = `
-      ${headerHtml}
       <div class="quiz-shell">
+        <div class="quiz-top-bar">
+          <button type="button" class="btn btn-secondary btn-sm" id="quizBackBtn">← ${isMistakeMode ? "返回错题本" : "返回首页"}</button>
+          <span class="streak-text">${state.streak > 1 ? `连对 ${state.streak} 题` : ""}</span>
+        </div>
+
         <div class="quiz-progress-row">
-          <span>第 ${sess.index + 1} / ${total} 题 · ${q.type === "fill" ? "填空题" : "选择题"}</span>
-          <span>已答对 ${sess.correctCount} 题</span>
+          <span>${isMistakeMode ? "错题重练" : "闯关进度"} · 第 ${sess.index + 1} / ${total} 题</span>
+          <span>本次答对 ${sess.correctCount} 题</span>
         </div>
         <div class="progress-track" style="margin-bottom: 1.25rem;">
           <div class="progress-fill" style="width: ${pct}%"></div>
@@ -592,31 +374,23 @@
         <div class="quiz-card">
           <div class="q-meta">
             <span class="q-level ${q.level === "模拟考题" ? "is-exam" : ""}">${escapeHtml(q.level)}</span>
-            <span>第 ${q.stageId} 关</span>
+            <span>${q.type === "fill" ? "填空题" : "选择题"}</span>
           </div>
           <h2 class="q-stem">${escapeHtml(q.stem)}</h2>
           ${bodyHtml}
           ${feedbackHtml}
           <div class="quiz-footer">
-            <span style="font-size:0.875rem; color: var(--muted);">
-              ${sess.submitted ? "核对完解析后继续下一题" : q.type === "fill" ? "填完后点击提交或按回车键" : "选择一项后提交"}
-            </span>
             ${actionHtml}
           </div>
         </div>
       </div>
     `;
 
-    if (!embedded) {
-      const backBtn = container.querySelector("#backToMistakesBtn");
-      if (backBtn) {
-        backBtn.addEventListener("click", () => {
-          state.view = "mistakes";
-          state.session = null;
-          render();
-        });
-      }
-    }
+    container.querySelector("#quizBackBtn").addEventListener("click", () => {
+      state.view = isMistakeMode ? "mistakes" : "home";
+      state.session = null;
+      render();
+    });
 
     if (q.type === "fill" && !sess.submitted) {
       const inputs = Array.from(container.querySelectorAll(".blank-input"));
@@ -710,11 +484,21 @@
       nextBtn.addEventListener("click", () => {
         if (sess.index < sess.questions.length - 1) {
           sess.index++;
+          if (sess.mode === "main") {
+            state.savedIndex = sess.index;
+            saveState();
+          }
           initCurrentQuestionInputs();
           render();
           window.scrollTo({ top: 0, behavior: "smooth" });
         } else {
-          finishSession();
+          sess.finished = true;
+          if (sess.mode === "main") {
+            state.savedIndex = 0;
+            saveState();
+          }
+          render();
+          window.scrollTo({ top: 0, behavior: "smooth" });
         }
       });
     }
@@ -751,7 +535,9 @@
 
     if (isCorrect) {
       sess.correctCount++;
+      state.streak++;
     } else {
+      state.streak = 0;
       const prevMistake = state.mistakes[q.id];
       state.mistakes[q.id] = {
         id: q.id,
@@ -761,117 +547,61 @@
       };
     }
 
+    if (sess.mode === "main") {
+      state.savedIndex = Math.min(sess.index + 1, DATA.questions.length - 1);
+    }
+
     saveState();
     render();
   }
 
-  function finishSession() {
-    const sess = state.session;
-    sess.phase = "summary";
-
-    if (sess.mode === "stage") {
-      const total = sess.questions.length;
-      const stars = calcStars(sess.correctCount, total);
-      const prev = state.completedStages[sess.stageId] || { bestScore: 0, total, stars: 0 };
-      const stage = getStageById(sess.stageId);
-      const passed = sess.correctCount / total >= stage.passRate;
-
-      if (passed) {
-        state.completedStages[sess.stageId] = {
-          bestScore: Math.max(prev.bestScore, sess.correctCount),
-          total,
-          stars: Math.max(prev.stars, stars)
-        };
-        if (sess.stageId >= state.currentStageId && sess.stageId < DATA.stages.length) {
-          state.currentStageId = sess.stageId + 1;
-        }
-      }
-      saveState();
-    }
-
-    render();
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }
-
-  function renderSummaryPhase(container, embedded) {
+  function renderSummaryView(container) {
     const sess = state.session;
     const total = sess.questions.length;
     const pct = total ? Math.round((sess.correctCount / total) * 100) : 0;
-    const stars = calcStars(sess.correctCount, total);
-
     const isMistakeMode = sess.mode === "mistakes";
-    const passed = isMistakeMode ? pct >= 70 : sess.correctCount / total >= getStageById(sess.stageId).passRate;
-    const nextStage = !isMistakeMode ? getStageById(sess.stageId + 1) : null;
-
-    const heading = isMistakeMode ? "错题专项重练完成" : passed ? "恭喜通关本关" : "差一点就通关了";
-    const sub = isMistakeMode
-      ? `本次重练共 ${total} 题，答对 ${sess.correctCount} 题。可在错题本中将已掌握的题目移出。`
-      : passed
-      ? `正确率达到 ${pct}%${nextStage ? `，准备进入下一关「${nextStage.title}」` : "，你已打通全部关卡！"}`
-      : `当前正确率为 ${pct}%，达到 70% 即可通关进入下一关，建议先巩固本关考点后再试一次。`;
-
-    let headerHtml = "";
-    if (!embedded) {
-      headerHtml = `
-        <div class="stage-bar">
-          <button type="button" class="btn btn-secondary btn-sm" id="backFromSumBtn">← 返回错题本</button>
-        </div>
-      `;
-    }
 
     container.innerHTML = `
-      ${headerHtml}
       <div class="summary-card">
-        <div class="summary-stars">${renderStars(stars)}</div>
-        <h2 class="section-title">${heading}</h2>
-        <div class="summary-score">${sess.correctCount} / ${total} 题（${pct}%）</div>
-        <p class="summary-sub">${sub}</p>
+        <h2 class="summary-title">${isMistakeMode ? "错题重练完成" : "全部 50 题闯关完成"}</h2>
+        <div class="summary-score">${sess.correctCount} / ${total}（${pct}%）</div>
+        <p class="summary-sub">
+          ${Object.keys(state.mistakes).length > 0 ? `当前错题本中有 ${Object.keys(state.mistakes).length} 题可复习。` : "错题本已清空！"}
+        </p>
         <div class="summary-actions">
           ${
-            !isMistakeMode && passed && nextStage
-              ? `<button type="button" class="btn btn-primary" id="goNextStageBtn">进入${nextStage.code}（先看考点）→</button>`
-              : ""
-          }
-          <button type="button" class="btn ${!isMistakeMode && passed && nextStage ? "btn-secondary" : "btn-primary"}" id="retryStageBtn">再刷一遍本关</button>
-          ${
             Object.keys(state.mistakes).length > 0
-              ? `<button type="button" class="btn btn-secondary" id="goMistakesBtn">前往错题本复习</button>`
+              ? `<button type="button" class="btn btn-primary" id="sumMistakesBtn">前往错题本复习</button>`
               : ""
           }
+          <button type="button" class="btn ${Object.keys(state.mistakes).length > 0 ? "btn-secondary" : "btn-primary"}" id="sumRetryBtn">再刷一遍</button>
+          <button type="button" class="btn btn-ghost" id="sumHomeBtn">返回首页</button>
         </div>
       </div>
     `;
 
-    const backFromSum = container.querySelector("#backFromSumBtn");
-    if (backFromSum) {
-      backFromSum.addEventListener("click", () => {
+    const mistakesBtn = container.querySelector("#sumMistakesBtn");
+    if (mistakesBtn) {
+      mistakesBtn.addEventListener("click", () => {
         state.view = "mistakes";
         state.session = null;
         render();
       });
     }
 
-    const nextBtn = container.querySelector("#goNextStageBtn");
-    if (nextBtn) {
-      nextBtn.addEventListener("click", () => enterChallenge(sess.stageId + 1));
-    }
-
-    container.querySelector("#retryStageBtn").addEventListener("click", () => {
+    container.querySelector("#sumRetryBtn").addEventListener("click", () => {
       if (isMistakeMode) {
         startMistakesQuiz(state.mistakeFilter);
       } else {
-        enterChallenge(sess.stageId);
+        startMainQuiz(0);
       }
     });
 
-    const goMistakes = container.querySelector("#goMistakesBtn");
-    if (goMistakes) {
-      goMistakes.addEventListener("click", () => {
-        state.view = "mistakes";
-        state.session = null;
-        render();
-      });
-    }
+    container.querySelector("#sumHomeBtn").addEventListener("click", () => {
+      state.view = "home";
+      state.session = null;
+      render();
+    });
   }
 
   /* ==================== MISTAKES VIEW ==================== */
@@ -884,17 +614,16 @@
       listHtml = `
         <div class="empty-state">
           <h3>错题本目前是空的</h3>
-          <p>做题时答错的题目会自动收录到这里，也可以在查看解析时手动把重点题加入错题本。</p>
+          <p>做错的题目会自动收录到这里。</p>
           <div style="margin-top: 1.25rem;">
-            <button type="button" class="btn btn-primary" id="emptyGoHomeBtn">去闯关做题</button>
+            <button type="button" class="btn btn-primary" id="emptyGoQuizBtn">去闯关</button>
           </div>
         </div>
       `;
     } else if (filtered.length === 0) {
       listHtml = `
         <div class="empty-state">
-          <h3>这一关暂时没有错题</h3>
-          <p>切换上方筛选查看其他关卡的错题，或者继续挑战新题目。</p>
+          <h3>该题型暂时没有错题</h3>
         </div>
       `;
     } else {
@@ -903,13 +632,10 @@
           ${filtered
             .map((q) => {
               const rec = state.mistakes[q.id];
-              const stage = getStageById(q.stageId);
               return `
                 <article class="mistake-card">
                   <div class="mistake-meta">
-                    <span>${stage.code} · ${escapeHtml(q.level)} · ${q.type === "fill" ? "填空题" : "选择题"}（累计错 ${
-                rec.wrongCount
-              } 次）</span>
+                    <span>${escapeHtml(q.level)} · ${q.type === "fill" ? "填空题" : "选择题"}（错 ${rec.wrongCount} 次）</span>
                     <button type="button" class="btn btn-secondary btn-sm" data-remove-mistake="${q.id}">已掌握，移出</button>
                   </div>
                   <div class="mistake-stem">${escapeHtml(q.stem)}</div>
@@ -928,10 +654,7 @@
 
     container.innerHTML = `
       <section class="section-head">
-        <div>
-          <h1 class="section-title">错题本与专项复习</h1>
-          <p class="section-desc">收录做错与手动收藏的题目，支持按关卡回顾解析，并一键开启错题重练。</p>
-        </div>
+        <h1 class="section-title">错题本</h1>
         ${
           filtered.length > 0
             ? `<button type="button" class="btn btn-primary" id="startMistakeQuizBtn">重练当前 ${filtered.length} 道错题 →</button>`
@@ -945,14 +668,12 @@
         <div class="filter-row">
           <div class="segmented" role="tablist" aria-label="错题筛选">
             <button type="button" class="seg-btn ${state.mistakeFilter === "all" ? "is-active" : ""}" data-mfilter="all">全部 (${allMistakes.length})</button>
-            ${DATA.stages
-              .map((s) => {
-                const cnt = allMistakes.filter((q) => q.stageId === s.id).length;
-                return `<button type="button" class="seg-btn ${
-                  String(state.mistakeFilter) === String(s.id) ? "is-active" : ""
-                }" data-mfilter="${s.id}">${s.code} (${cnt})</button>`;
-              })
-              .join("")}
+            <button type="button" class="seg-btn ${state.mistakeFilter === "fill" ? "is-active" : ""}" data-mfilter="fill">填空题 (${
+              allMistakes.filter((q) => q.type === "fill").length
+            })</button>
+            <button type="button" class="seg-btn ${state.mistakeFilter === "choice" ? "is-active" : ""}" data-mfilter="choice">选择题 (${
+              allMistakes.filter((q) => q.type === "choice").length
+            })</button>
           </div>
           <button type="button" class="btn btn-ghost btn-sm" id="clearAllMistakesBtn">清空错题本</button>
         </div>
@@ -963,12 +684,9 @@
       ${listHtml}
     `;
 
-    const emptyGoBtn = container.querySelector("#emptyGoHomeBtn");
+    const emptyGoBtn = container.querySelector("#emptyGoQuizBtn");
     if (emptyGoBtn) {
-      emptyGoBtn.addEventListener("click", () => {
-        state.view = "home";
-        render();
-      });
+      emptyGoBtn.addEventListener("click", () => startMainQuiz());
     }
 
     const startQuizBtn = container.querySelector("#startMistakeQuizBtn");
