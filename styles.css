@@ -18,7 +18,6 @@
   --wrong: #e11d48;
   --wrong-soft: #fff1f2;
   --amber: #d97706;
-  --amber-soft: #fffbeb;
 
   --text-heading: 1.375rem;
   --text-body: 1rem;
@@ -74,7 +73,7 @@ h1, h2, h3, p {
 }
 
 .topbar-inner {
-  max-width: 1040px;
+  max-width: 960px;
   margin: 0 auto;
   padding: 0.75rem 1.25rem;
   display: flex;
@@ -128,7 +127,7 @@ h1, h2, h3, p {
 .nav-tab {
   border: none;
   background: transparent;
-  padding: 0.45rem 0.95rem;
+  padding: 0.45rem 1.05rem;
   border-radius: 8px;
   font-size: var(--text-sm);
   font-weight: 600;
@@ -185,9 +184,123 @@ h1, h2, h3, p {
 
 /* Main container */
 .app-main {
-  max-width: 1040px;
+  max-width: 960px;
   margin: 0 auto;
-  padding: 1.75rem 1.25rem 4rem;
+  padding: 2rem 1.25rem 4rem;
+}
+
+/* Unified entry panel */
+.entry-shell {
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.entry-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 2rem;
+  box-shadow: var(--shadow-md);
+}
+
+.entry-title {
+  font-size: clamp(1.6rem, 3.2vw, 2.15rem);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+  color: var(--ink);
+}
+
+.entry-desc {
+  margin-top: 0.5rem;
+  font-size: var(--text-body);
+  color: var(--muted);
+  max-width: 58ch;
+}
+
+/* 4-step milestone strip */
+.milestone-track {
+  margin-top: 1.6rem;
+  padding-top: 1.35rem;
+  border-top: 1px solid var(--border);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.milestone-step {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.milestone-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-tint);
+}
+
+.milestone-step.is-done .milestone-bar {
+  background: var(--correct);
+}
+
+.milestone-step.is-current .milestone-bar {
+  background: var(--accent);
+}
+
+.milestone-code {
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.milestone-step.is-done .milestone-code {
+  color: var(--correct);
+}
+
+.milestone-step.is-current .milestone-code {
+  color: var(--accent);
+}
+
+.milestone-name {
+  font-size: var(--text-sm);
+  color: var(--ink-secondary);
+  line-height: 1.35;
+}
+
+.current-stage-info {
+  margin-top: 1.5rem;
+  padding: 1rem 1.15rem;
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.current-stage-title {
+  font-size: var(--text-heading);
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.current-stage-meta {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.entry-cta-row {
+  margin-top: 1.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.entry-cta-main {
+  min-width: 220px;
 }
 
 /* Page header */
@@ -197,11 +310,11 @@ h1, h2, h3, p {
   align-items: flex-end;
   justify-content: space-between;
   gap: 1rem;
-  margin-bottom: 1.5rem;
+  margin-bottom: 1.25rem;
 }
 
 .section-title {
-  font-size: clamp(1.5rem, 3vw, 2rem);
+  font-size: clamp(1.45rem, 2.8vw, 1.85rem);
   font-weight: 800;
   letter-spacing: -0.025em;
   line-height: 1.25;
@@ -213,39 +326,6 @@ h1, h2, h3, p {
   font-size: var(--text-body);
   color: var(--muted);
   max-width: 60ch;
-}
-
-/* Overview strip */
-.overview-panel {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 1.25rem 1.5rem;
-  box-shadow: var(--shadow-sm);
-  margin-bottom: 1.75rem;
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: 1.25rem;
-}
-
-.progress-meta {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 1rem;
-  margin-bottom: 0.55rem;
-}
-
-.progress-label {
-  font-weight: 700;
-  font-size: var(--text-body);
-  color: var(--ink);
-}
-
-.progress-value {
-  font-size: var(--text-sm);
-  color: var(--muted);
 }
 
 .progress-track {
@@ -260,12 +340,6 @@ h1, h2, h3, p {
   border-radius: 999px;
   background: var(--accent);
   transition: width 320ms var(--ease);
-}
-
-.overview-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
 }
 
 /* Toggle switch */
@@ -316,108 +390,14 @@ h1, h2, h3, p {
   transform: translateX(1.1rem);
 }
 
-/* Stage grid */
-.stage-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1.25rem;
-}
-
-.stage-card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 1.5rem;
-  box-shadow: var(--shadow-sm);
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 1.25rem;
-  transition: transform 180ms var(--ease), box-shadow 180ms var(--ease), border-color 180ms var(--ease);
-}
-
-.stage-card:hover:not(.is-locked) {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-md);
-  border-color: var(--border-strong);
-}
-
-.stage-card.is-locked {
-  background: #fafbfd;
-  opacity: 0.78;
-}
-
-.stage-top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-}
-
-.stage-index {
-  font-size: var(--text-sm);
-  font-weight: 700;
-  color: var(--accent);
-}
-
-.stage-card.is-locked .stage-index {
-  color: var(--muted);
-}
-
-.stage-stars {
-  display: inline-flex;
-  gap: 0.2rem;
-  font-size: 1.05rem;
-  line-height: 1;
-}
-
-.star-on {
-  color: var(--amber);
-}
-
-.star-off {
-  color: var(--border-strong);
-}
-
-.stage-title {
-  margin-top: 0.35rem;
-  font-size: var(--text-heading);
-  font-weight: 700;
-  line-height: 1.3;
-  color: var(--ink);
-}
-
-.stage-summary {
-  margin-top: 0.5rem;
-  font-size: var(--text-body);
-  color: var(--muted);
-}
-
-.stage-metrics {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem 1.25rem;
-  padding-top: 0.9rem;
-  border-top: 1px solid var(--border);
-  font-size: var(--text-sm);
-  color: var(--ink-secondary);
-}
-
-.stage-actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
 /* Buttons */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.45rem;
-  min-height: 44px;
-  padding: 0.6rem 1.2rem;
+  min-height: 46px;
+  padding: 0.65rem 1.35rem;
   border-radius: var(--radius-sm);
   font-size: var(--text-body);
   font-weight: 600;
@@ -457,8 +437,8 @@ h1, h2, h3, p {
 .btn-ghost {
   background: transparent;
   color: var(--accent);
-  padding-left: 0.5rem;
-  padding-right: 0.5rem;
+  padding-left: 0.6rem;
+  padding-right: 0.6rem;
 }
 
 .btn-ghost:hover:not(:disabled) {
@@ -481,30 +461,10 @@ h1, h2, h3, p {
   margin-bottom: 1.25rem;
 }
 
-.phase-switch {
-  display: inline-flex;
-  background: var(--surface-tint);
-  padding: 0.25rem;
-  border-radius: 10px;
-  gap: 0.25rem;
-}
-
-.phase-btn {
-  border: none;
-  background: transparent;
-  padding: 0.45rem 1rem;
-  border-radius: 8px;
+.stage-step-label {
   font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--muted);
-  cursor: pointer;
-  transition: background-color 160ms var(--ease), color 160ms var(--ease);
-}
-
-.phase-btn.is-active {
-  background: var(--surface);
-  color: var(--ink);
-  box-shadow: var(--shadow-sm);
+  font-weight: 700;
+  color: var(--accent);
 }
 
 /* Study cards */
@@ -564,36 +524,6 @@ h1, h2, h3, p {
   color: var(--ink);
 }
 
-.mask-term {
-  display: inline-block;
-  padding: 0 0.35rem;
-  border-radius: 5px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-weight: 700;
-  border-bottom: 1.5px solid var(--accent);
-  cursor: pointer;
-  transition: background-color 140ms var(--ease), color 140ms var(--ease);
-}
-
-.is-masked .mask-term:not(.is-revealed) {
-  background: #cde7e3;
-  color: transparent;
-  user-select: none;
-}
-
-.is-masked .mask-term:not(.is-revealed)::after {
-  content: "点此查看";
-  color: var(--accent);
-  font-size: 0.78rem;
-  font-weight: 600;
-  margin-left: -100%;
-  display: inline-block;
-  text-align: center;
-  width: 100%;
-}
-
-/* Better mask implementation via data-word */
 .cloze {
   display: inline;
   padding: 0.05rem 0.38rem;
@@ -947,6 +877,14 @@ h1, h2, h3, p {
   margin-bottom: 0.65rem;
 }
 
+.star-on {
+  color: var(--amber);
+}
+
+.star-off {
+  color: var(--border-strong);
+}
+
 .summary-score {
   font-size: 2.25rem;
   font-weight: 800;
@@ -1082,12 +1020,17 @@ h1, h2, h3, p {
     padding: 0.45rem 0.5rem;
   }
 
-  .overview-panel {
-    grid-template-columns: 1fr;
+  .entry-card {
+    padding: 1.35rem 1.1rem;
   }
 
-  .stage-grid {
-    grid-template-columns: 1fr;
+  .milestone-track {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.85rem;
+  }
+
+  .entry-cta-main {
+    width: 100%;
   }
 
   .quiz-card {
