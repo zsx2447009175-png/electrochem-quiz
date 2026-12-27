@@ -96,18 +96,26 @@
     return Math.round((correct / attempts) * 100) + "%";
   }
 
+  function setText(id, text) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = text;
+  }
+
   function updateHeader() {
     const totalQ = DATA.questions.length;
     const done = getDoneCount();
     const mistakeCount = Object.keys(state.mistakes).length;
 
-    document.getElementById("navDone").textContent = String(done);
-    document.getElementById("navTotalQ").textContent = String(totalQ);
-    document.getElementById("navAccuracy").textContent = getAccuracyText();
+    setText("navDone", String(done));
+    setText("navMastered", String(done));
+    setText("navTotalQ", String(totalQ));
+    setText("navAccuracy", getAccuracyText());
 
     const badge = document.getElementById("mistakeCountNav");
-    badge.textContent = String(mistakeCount);
-    badge.classList.toggle("is-zero", mistakeCount === 0);
+    if (badge) {
+      badge.textContent = String(mistakeCount);
+      badge.classList.toggle("is-zero", mistakeCount === 0);
+    }
 
     document.querySelectorAll(".nav-tab").forEach((btn) => {
       const view = btn.dataset.view;
@@ -731,7 +739,8 @@
 
   document.querySelectorAll(".nav-tab").forEach((btn) => {
     btn.addEventListener("click", () => {
-      state.view = btn.dataset.view;
+      const v = btn.dataset.view;
+      state.view = v === "map" ? "home" : v;
       state.session = null;
       render();
       window.scrollTo({ top: 0, behavior: "smooth" });
